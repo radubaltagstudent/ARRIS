@@ -59,3 +59,9 @@ Testul se face din aplicația Android (cere-i lui P3 sau P1 telefonul): deschizi
 ## 6. La final
 - Actualizează `02_P2_backend.txt` dacă s-a schimbat proiectul.
 - Dacă ai creat un proiect nou: confirmă-i lui P1 că a pus valorile în ambele `config.js`.
+
+## Date demo suplimentare (opțional, recomandat înainte de demo)
+
+După `03_seed.sql`, rulezi `sql/06_date_demo_extra.sql` în SQL Editor. Adaugă 18 clienți și 32 de lucrări în toate stările: programate, una întârziată, două în lucru (tehnicieni pe hartă), semnate în așteptarea aprobării, facturate neîncasate și încasate pe 8 săptămâni. Se poate rula de mai multe ori, fără să șteargă datele din `03_seed.sql`. La final afișează un tabel cu totaluri (40 de lucrări în total cu cele din seed).
+
+Pentru demo-ul cu regula de distanță, la finalul fișierului e o comandă (comentată) care mută prima lucrare programată lângă tine.

@@ -64,3 +64,4 @@ Aplicația „de la lucrare la bani, în aceeași zi”: tehnicianul lucrează p
 - **Dashboardul web** are interfața dark cu bară laterală și logoul final.
 - **Funcții incluse:** regula de distanță (nu pornești lucrarea la peste 200 m de adresă), trimiterea pozelor cu reîncercare, AI care completează devizul după reconectare, urmărire locație, semnătură, plată demo.
 - **Nu mai există pagina „Test AI”.** Dictarea cu AI se testează din aplicația Android.
+- Pentru un demo mai realist, P2 rulează și `sql/06_date_demo_extra.sql` (clienți și lucrări suplimentare).
