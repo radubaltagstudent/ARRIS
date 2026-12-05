@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Modal, FlatList, Switch } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, Modal, FlatList, Switch, AppState } from 'react-native';
 import { all, get, run, tx } from '../db';
 import { supabase } from '../supabase';
-import { state as syncState, localChanged } from '../sync';
+import { state as syncState, localChanged, mesajEroareAi } from '../sync';
 import { potriveste } from '../matcher';
 import { Ionicons } from '@expo/vector-icons';
 import { Btn, Card, H, P, Small, BackLink, Link, Area, Field, TS } from '../ui';
@@ -31,13 +31,23 @@ export default function Deviz({ id, nav }) {
   const [offlineVoice, setOfflineVoice] = useState(false);
   const base = useRef('');
   const aiText = useRef(''); // textul pentru care AI-ul a generat deja devizul
+  const inceput = useRef(null); // starea la deschidere: ca să salvăm doar dacă s-a schimbat ceva
+  const curent = useRef({ text: '', lines: [] });
+  curent.current.text = text;
+  curent.current.lines = lines;
+  const semn = (t, ls) => JSON.stringify([String(t).trim(), ls.map((l) => [l.id, String(l.cantitate), l.incert ? 1 : 0])]);
 
   useEffect(() => {
     (async () => {
-      const j = await get('SELECT dictare_text FROM jobs WHERE id = ?', [id]);
-      setText(j?.dictare_text || '');
-      setLines(await all('SELECT * FROM job_lines WHERE job_id = ?', [id]));
+      const j = await get('SELECT dictare_text, ai_pending FROM jobs WHERE id = ?', [id]);
+      const t0 = j?.dictare_text || '';
+      const l0 = await all('SELECT * FROM job_lines WHERE job_id = ?', [id]);
+      setText(t0);
+      setLines(l0);
       setItems(await all('SELECT * FROM price_items ORDER BY denumire'));
+      inceput.current = { text: t0.trim(), sig: semn(t0, l0), pending: j?.ai_pending ? 1 : 0 };
+      // textul acesta a fost deja procesat de AI (devizul există și nu așteaptă AI-ul)
+      if (!j?.ai_pending && l0.length > 0) aiText.current = t0.trim();
     })();
   }, [id]);
 
@@ -88,7 +98,7 @@ export default function Deviz({ id, nav }) {
     if (syncState.online) {
       try {
         const { data, error } = await supabase.functions.invoke('dictare', { body: { text } });
-        if (error) throw error;
+        if (error) throw new Error(await mesajEroareAi(error));
         if (data && data.eroare) throw new Error(data.eroare);
         propuse = (data.linii || [])
           .map((l) => {
@@ -118,29 +128,50 @@ export default function Deviz({ id, nav }) {
     setQ('');
   };
 
-  async function salveaza() {
-    const bune = lines.filter((l) => l.cantitate > 0);
+  // Salvare unică: pentru buton, „Înapoi”, ieșirea din ecran și trecerea aplicației în fundal.
+  // Dacă ai dictat offline și pleci fără să apeși „Salvează”, textul și liniile se păstrează, iar AI-ul le completează la reconectare.
+  const salveaza = useCallback(async () => {
+    const { text: t, lines: ls } = curent.current;
+    const start = inceput.current;
+    if (!start || semn(t, ls) === start.sig) return; // nimic schimbat
+    const bune = ls.filter((l) => Number(l.cantitate) > 0);
+    const textNou = t.trim() !== start.text;
+    // AI-ul trebuie să ruleze dacă textul e nou și nu a fost generat de AI, sau dacă așteaptă deja
+    const aiPending = t.trim().length >= 3 && (textNou ? aiText.current !== t.trim() : start.pending === 1) ? 1 : 0;
+    inceput.current = { text: t.trim(), sig: semn(t, ls), pending: aiPending };
     await tx(async () => {
       await run('DELETE FROM job_lines WHERE job_id = ?', [id]);
       for (const l of bune) {
-        await run('INSERT INTO job_lines (id, job_id, price_item_id, denumire, cantitate, pret, tva, sursa, incert) VALUES (?,?,?,?,?,?,?,?,0)', [
-          l.id, id, l.price_item_id, l.denumire, l.cantitate, l.pret, l.tva, l.sursa,
+        await run('INSERT INTO job_lines (id, job_id, price_item_id, denumire, cantitate, pret, tva, sursa, incert) VALUES (?,?,?,?,?,?,?,?,?)', [
+          l.id, id, l.price_item_id, l.denumire, Number(l.cantitate), l.pret, l.tva, l.sursa, l.incert ? 1 : 0,
         ]);
       }
-      // dacă AI-ul nu a generat devizul pentru acest text (offline sau eroare), îl generează automat la sincronizare
-      const aiPending = text.trim().length >= 3 && aiText.current !== text.trim() ? 1 : 0;
-      await run('UPDATE jobs SET dictare_text = ?, lines_dirty = 1, dirty = 1, ai_pending = ? WHERE id = ?', [text, aiPending, id]);
+      await run('UPDATE jobs SET dictare_text = ?, lines_dirty = 1, dirty = 1, ai_pending = ? WHERE id = ?', [t, aiPending, id]);
     });
     await localChanged();
+  }, [id]);
+
+  async function salveazaSiInapoi() {
+    await salveaza();
     nav.back();
   }
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') salveaza();
+    });
+    return () => {
+      sub.remove();
+      salveaza();
+    };
+  }, [salveaza]);
 
   const filtrate = items.filter((i) => !q || norm(i.denumire + ' ' + (i.sinonime || '')).includes(norm(q)));
   const nesigure = lines.filter((l) => l.incert).length;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-      <BackLink title="Înapoi la lucrare" onPress={nav.back} />
+      <BackLink title="Înapoi la lucrare" onPress={salveazaSiInapoi} />
       <H>Ce ai lucrat?</H>
       <Area
         value={text} onChangeText={setText} minHeight={110} placeholder='Ex.: am schimbat pompa de circulație și am lucrat două ore'
@@ -185,7 +216,7 @@ export default function Deviz({ id, nav }) {
         <Text style={TS.label}>Total cu TVA</Text>
         <Text style={TS.titleLg}>{money(linesTotal(lines))}</Text>
       </View>
-      <Btn title="Salvează devizul" onPress={salveaza} />
+      <Btn title="Salvează devizul" onPress={salveazaSiInapoi} />
 
       <Modal visible={picker} animationType="slide" onRequestClose={() => setPicker(false)}>
         <View style={{ flex: 1, padding: 16, paddingTop: 48, backgroundColor: C.bg }}>

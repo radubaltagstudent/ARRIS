@@ -215,12 +215,12 @@ async function runAiQueue() {
       await run('UPDATE jobs SET ai_pending = 0 WHERE id = ?', [j.id]);
       continue;
     }
-    if (Date.now() - (ultimaIncercareAi[j.id] || 0) < 45000) continue; // nu cerem AI-ului la fiecare sincronizare
+    if (Date.now() - (ultimaIncercareAi[j.id] || 0) < 15000) continue; // nu cerem AI-ului la fiecare sincronizare
     ultimaIncercareAi[j.id] = Date.now();
     let data;
     try {
       const r = await supabase.functions.invoke('dictare', { body: { text } });
-      if (r.error) throw r.error;
+      if (r.error) throw new Error(await mesajEroareAi(r.error));
       if (r.data && r.data.eroare) throw new Error(r.data.eroare);
       data = r.data;
     } catch (e) {
@@ -320,13 +320,30 @@ async function pushJobs() {
   }
 }
 
+// Fiecare pas rulează independent: dacă o poză nu se poate trimite, AI-ul și restul datelor continuă.
 export async function push() {
-  await pushPhotos();
-  await runAiQueue();
-  await pushLines();
-  await pushSignatures();
-  await flushLocations();
-  await pushJobs();
+  let prima = null;
+  for (const pas of [pushPhotos, runAiQueue, pushLines, pushSignatures, flushLocations, pushJobs]) {
+    try {
+      await pas();
+    } catch (e) {
+      if (!prima) prima = e;
+      if (!state.online) break; // semnalul a căzut: nu are rost să mergem mai departe
+    }
+  }
+  if (prima) throw prima;
+}
+
+// mesajul real al funcției AI (supabase-js ascunde corpul erorii)
+export async function mesajEroareAi(err) {
+  try {
+    const r = err?.context;
+    if (r && typeof r.text === 'function') {
+      const t = await r.text();
+      try { const j = JSON.parse(t); return j.eroare || j.error || j.message || t; } catch (e) { return t; }
+    }
+  } catch (e) { /* ignorăm */ }
+  return String(err?.message || err);
 }
 
 // ---------------------------------------------------------------- ORCHESTRARE
