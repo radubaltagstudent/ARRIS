@@ -10,6 +10,7 @@ export default function LucrareDetaliu() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [poza, setPoza] = useState(null);
+  const [echipa, setEchipa] = useState([]);
 
   async function incarca() {
     const { data: job } = await supabase.from('jobs').select('*, clients(nume, telefon, adresa)').eq('id', id).single();
@@ -22,10 +23,18 @@ export default function LucrareDetaliu() {
     setD({ job, tech: tech?.nume, poze: poze || [], linii: linii || [], semn, inv });
   }
   useEffect(() => {
+    supabase.from('users').select('id, nume').eq('rol', 'technician').order('nume').then(({ data }) => setEchipa(data || []));
     incarca();
     const ch = supabase.channel('job-' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'jobs', filter: `id=eq.${id}` }, incarca).subscribe();
     return () => supabase.removeChannel(ch);
   }, [id]);
+
+  async function schimbaTehnician(tid) {
+    setErr('');
+    const { error } = await supabase.from('jobs').update({ technician_id: tid }).eq('id', id);
+    if (error) setErr('Nu am putut schimba tehnicianul: ' + error.message);
+    else incarca();
+  }
 
   async function act(fn) {
     setBusy(true);
@@ -145,6 +154,13 @@ export default function LucrareDetaliu() {
           <section className="card">
             <h3>Detalii</h3>
             <div className="member"><Avatar nume={tech} /><div><b>{tech || '-'}</b><span>Tehnician</span></div></div>
+            {job.status === 'programata' && echipa.length > 1 && (
+              <label>Schimbă tehnicianul
+                <select value={job.technician_id || ''} onChange={(e) => schimbaTehnician(e.target.value)}>
+                  {echipa.map((u) => <option key={u.id} value={u.id}>{u.nume}</option>)}
+                </select>
+              </label>
+            )}
             <dl>
               <dt>Adresa</dt><dd>{job.adresa || '-'}</dd>
               <dt>Telefon client</dt><dd>{job.clients?.telefon ? <a href={`tel:${job.clients.telefon}`}>{job.clients.telefon}</a> : '-'}</dd>
