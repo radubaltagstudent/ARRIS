@@ -93,8 +93,6 @@ export default function LucrareNoua() {
         if (error) throw error;
         cid = data.id;
       }
-      const { data: tpl } = await supabase.from('checklist_templates').select('nr, pas').eq('tip_lucrare', tip).order('nr');
-      const checklist = (tpl || []).map((t) => ({ nr: t.nr, pas: t.pas, facut: false }));
       const { error } = await supabase.from('jobs').insert({
         company_id: profile.company_id,
         client_id: cid,
@@ -107,7 +105,6 @@ export default function LucrareNoua() {
         programat_la: new Date(programat).toISOString(),
         necesita_factura: necesita,
         status: 'programata',
-        checklist,
       });
       if (error) throw error;
       navigate('/lucrari');

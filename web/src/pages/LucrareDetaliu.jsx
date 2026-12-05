@@ -42,7 +42,6 @@ export default function LucrareDetaliu() {
   if (!d) return <Skeleton rows={6} />;
   const { job, tech, poze, linii, semn, inv } = d;
   const minute = minutesBetween(job.started_at, job.finished_at);
-  const check = Array.isArray(job.checklist) ? job.checklist : [];
   const faraFactura = job.status === 'finalizata' || !job.necesita_factura;
   const pasi = ['programata', 'in_lucru', 'semnata', ...(faraFactura ? ['finalizata'] : ['facturata', 'incasata'])];
   const acum = pasi.indexOf(job.status);
@@ -158,16 +157,6 @@ export default function LucrareDetaliu() {
               {!job.necesita_factura && <><dt>Factură</dt><dd>Nu necesită</dd></>}
             </dl>
           </section>
-
-          {check.length > 0 && (
-            <section className="card">
-              <h3>Checklist <span className="muted">{check.filter((c) => c.facut).length} din {check.length}</span></h3>
-              <div className="progress"><i style={{ width: `${(100 * check.filter((c) => c.facut).length) / check.length}%` }} /></div>
-              <ul className="check">
-                {check.map((c) => <li key={c.nr} className={c.facut ? 'done' : ''}><i aria-label={c.facut ? 'făcut' : 'nefăcut'}>{c.facut ? '✓' : ''}</i>{c.pas}</li>)}
-              </ul>
-            </section>
-          )}
 
           <section className="card">
             <h3>Semnătura clientului</h3>
