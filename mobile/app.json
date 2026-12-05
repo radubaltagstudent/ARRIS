@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "FillTrack",
+    "slug": "gatadeviz",
+    "owner": "radubaltag",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#18181B",
+    "android": {
+      "package": "ro.polihack.gatadeviz",
+      "versionCode": 1,
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "CAMERA",
+        "RECORD_AUDIO"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "FillTrack trimite locația ta patronului doar cât o lucrare este activă.",
+          "locationWhenInUsePermission": "FillTrack folosește locația ca să confirme că ai ajuns la adresă."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "FillTrack folosește camera pentru pozele de la lucrare."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "FillTrack folosește microfonul ca să dictezi ce ai lucrat.",
+          "speechRecognitionPermission": "FillTrack transformă dictarea în text.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      "expo-sqlite"
+    ]
+  }
+}
