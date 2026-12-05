@@ -76,6 +76,8 @@ export default function Layout() {
   const meniu = [
     { to: '/', end: true, icon: 'map', text: 'Hartă' },
     { to: '/lucrari', icon: 'list', text: 'Lucrări' },
+    { to: '/clienti', icon: 'home', text: 'Clienți' },
+    { to: '/echipa', icon: 'users', text: 'Echipă' },
     { to: '/devize', icon: 'check', text: 'Devize de aprobat', nr: nr.devize },
     { to: '/neincasate', icon: 'money', text: 'Neîncasate', nr: nr.neincasate },
     { to: '/preturi', icon: 'tag', text: 'Prețuri' },

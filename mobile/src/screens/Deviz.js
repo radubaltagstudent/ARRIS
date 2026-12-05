@@ -18,7 +18,7 @@ try {
 }
 const useSREvent = SR ? SR.useSpeechRecognitionEvent : () => {};
 
-export default function Deviz({ id, nav }) {
+export default function Deviz({ id, nav, auto }) {
   const [text, setText] = useState('');
   const [lines, setLines] = useState([]);
   const [items, setItems] = useState([]);
@@ -29,6 +29,7 @@ export default function Deviz({ id, nav }) {
   const [picker, setPicker] = useState(false);
   const [q, setQ] = useState('');
   const [offlineVoice, setOfflineVoice] = useState(false);
+  const [autoGo, setAutoGo] = useState(false);
   const base = useRef('');
   const aiText = useRef(''); // textul pentru care AI-ul a generat deja devizul
   const inceput = useRef(null); // starea la deschidere: ca să salvăm doar dacă s-a schimbat ceva
@@ -48,8 +49,14 @@ export default function Deviz({ id, nav }) {
       inceput.current = { text: t0.trim(), sig: semn(t0, l0), pending: j?.ai_pending ? 1 : 0 };
       // textul acesta a fost deja procesat de AI (devizul există și nu așteaptă AI-ul)
       if (!j?.ai_pending && l0.length > 0) aiText.current = t0.trim();
+      // venit din wizard: generăm devizul cu AI imediat
+      if (auto && t0.trim().length >= 3 && l0.length === 0) setAutoGo(true);
     })();
   }, [id]);
+
+  useEffect(() => {
+    if (autoGo) { setAutoGo(false); genereaza(); }
+  }, [autoGo]);
 
   useSREvent('start', () => setListening(true));
   useSREvent('end', () => setListening(false));

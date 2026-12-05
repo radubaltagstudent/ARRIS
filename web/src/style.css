@@ -366,3 +366,8 @@ main.login { min-height:100vh; display:grid; grid-template-columns:1.15fr 1fr; }
   .badge { color:#111827; }
   .side, .noprint { display:none !important; }
 }
+
+/* Clienți / Echipă */
+.card.form .fields.two label { margin-top:8px; }
+.notice pre { font-family:inherit; font-size:14px; }
+td .badge + .sub { display:block; margin-top:4px; }

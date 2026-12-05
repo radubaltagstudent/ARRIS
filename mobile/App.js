@@ -83,7 +83,7 @@ export default function App() {
   let screen;
   if (!me) screen = <Login onLoggedIn={(p) => { setStack([{ name: 'jobs' }]); setMe(p); }} />;
   else if (top.name === 'job') screen = <Job key={top.params.id} id={top.params.id} nav={nav} />;
-  else if (top.name === 'deviz') screen = <Deviz id={top.params.id} nav={nav} />;
+  else if (top.name === 'deviz') screen = <Deviz key={top.params.id} id={top.params.id} auto={top.params.auto} nav={nav} />;
   else if (top.name === 'semnatura') screen = <Semnatura id={top.params.id} nav={nav} />;
   else screen = <Jobs me={me} nav={nav} onLogout={logout} />;
 

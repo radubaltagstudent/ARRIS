@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabase';
 import MapView from '../components/MapView';
 import { TIPURI } from '../util';
@@ -8,6 +8,7 @@ import { Icon, PageHead } from '../components/ui';
 export default function LucrareNoua() {
   const { profile } = useOutletContext();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [clients, setClients] = useState([]);
   const [techs, setTechs] = useState([]);
   const [clientId, setClientId] = useState('');
@@ -25,7 +26,20 @@ export default function LucrareNoua() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    supabase.from('clients').select('*').order('nume').then(({ data }) => setClients(data || []));
+    supabase.from('clients').select('*').order('nume').then(({ data }) => {
+      setClients(data || []);
+      // venit din pagina Clienți: client și tip precompletate
+      const cid = params.get('client');
+      const cl = cid && (data || []).find((x) => x.id === cid);
+      if (cl) {
+        setClientId(cl.id);
+        setAdresa(cl.adresa || '');
+        if (cl.lat != null) setPoz({ lat: cl.lat, lng: cl.lng });
+      }
+      const t = params.get('tip');
+      if (t && TIPURI[t]) setTip(t);
+      if (cl && t === 'revizie') setDescriere('Revizie anuală centrală termică');
+    });
     supabase.from('users').select('id, nume').eq('rol', 'technician').then(({ data }) => {
       setTechs(data || []);
       if (data && data[0]) setTehnician(data[0].id);

@@ -6,6 +6,7 @@ import { all, get, run, kvGet, kvSet } from '../db';
 import { onDataChanged, localChanged, state as syncState } from '../sync';
 import { askLocationPermissions, startTracking, isTracking } from '../tracking';
 import SyncBar from './SyncBar';
+import Wizard from './Wizard';
 import { Ionicons } from '@expo/vector-icons';
 import { Btn, Card, Chip, H, P, Small, BackLink, Link, Notice, Area, TS } from '../ui';
 import { C, R, STATUS, TIP } from '../theme';
@@ -18,7 +19,7 @@ export default function Job({ id, nav }) {
   const [job, setJob] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [lines, setLines] = useState([]);
-  const [checklist, setChecklist] = useState([]);
+  const [wizard, setWizard] = useState(false);
   const [tracking, setTracking] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,14 +33,6 @@ export default function Job({ id, nav }) {
     setObs(j.observatii || '');
     setPhotos(await all('SELECT * FROM photos WHERE job_id = ? ORDER BY created_at', [id]));
     setLines(await all('SELECT * FROM job_lines WHERE job_id = ?', [id]));
-    let cl = [];
-    try { cl = JSON.parse(j.checklist || '[]'); } catch (e) { cl = []; }
-    if (cl.length === 0) {
-      const tpl = await all('SELECT nr, pas FROM templates WHERE tip_lucrare = ? ORDER BY nr', [j.tip_lucrare]);
-      cl = tpl.map((t) => ({ nr: t.nr, pas: t.pas, facut: false }));
-      if (cl.length > 0 && !j.dirty) await run('UPDATE jobs SET checklist = ? WHERE id = ?', [JSON.stringify(cl), id]);
-    }
-    setChecklist(cl);
     setTracking(await isTracking());
     const p1 = (await get('SELECT COUNT(*) AS n FROM photos WHERE job_id = ? AND uploaded = 0', [id]))?.n || 0;
     const p2 = (await get('SELECT COUNT(*) AS n FROM signatures WHERE job_id = ? AND synced = 0', [id]))?.n || 0;
@@ -55,7 +48,6 @@ export default function Job({ id, nav }) {
 
   const st = STATUS[job.status] || STATUS.programata;
   const lucru = job.status === 'in_lucru';
-  const restPasi = checklist.filter((c) => !c.facut).length;
   const total = linesTotal(lines);
 
   function navigheaza() {
@@ -179,11 +171,17 @@ export default function Job({ id, nav }) {
     await localChanged();
   }
 
-  async function bifeaza(nr) {
-    const nou = checklist.map((c) => (c.nr === nr ? { ...c, facut: !c.facut } : c));
-    setChecklist(nou);
-    await run('UPDATE jobs SET checklist = ?, dirty = 1 WHERE id = ?', [JSON.stringify(nou), id]);
+  async function salveazaText(t) {
+    const nou = (t || '').trim();
+    if ((job.dictare_text || '') === nou) return;
+    await run('UPDATE jobs SET dictare_text = ?, dirty = 1 WHERE id = ?', [nou, id]);
     await localChanged();
+  }
+
+  async function finalizeaza(t) {
+    await salveazaText(t);
+    setWizard(false);
+    nav.go('deviz', { id, auto: true });
   }
 
   async function salveazaObs() {
@@ -245,45 +243,39 @@ export default function Job({ id, nav }) {
             </Notice>
           )}
 
-          {sectiune('1', 'Poze înainte')}
-          {miniaturi('inainte')}
-          <Btn title="Fă o poză înainte" kind="ghost" icon="camera-outline" onPress={() => poza('inainte')} />
-
-          {sectiune('2', `Pași de făcut (${checklist.length - restPasi}/${checklist.length})`)}
-          <Card style={{ paddingVertical: 4 }}>
-            {checklist.length === 0 && <Small style={{ paddingVertical: 10 }}>Nu există checklist pentru acest tip de lucrare.</Small>}
-            {checklist.map((c, i) => (
-              <TouchableOpacity
-                key={c.nr}
-                onPress={() => bifeaza(c.nr)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: !!c.facut }}
-                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: i < checklist.length - 1 ? 1 : 0, borderBottomColor: C.line }}
-              >
-                <View style={{ width: 28, height: 28, borderRadius: R.sm, borderWidth: 2, borderColor: c.facut ? C.ok : C.muted, backgroundColor: c.facut ? C.ok : 'transparent', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                  {c.facut ? <Ionicons name="checkmark" size={18} color={C.onSignal} /> : null}
-                </View>
-                <Text style={[TS.body, { flex: 1, fontSize: 16, color: c.facut ? C.muted : C.text, textDecorationLine: c.facut ? 'line-through' : 'none' }]}>{c.pas}</Text>
-              </TouchableOpacity>
-            ))}
-          </Card>
-
-          {sectiune('3', 'Ce ai lucrat')}
           <Card>
-            <Small>{lines.length === 0 ? 'Niciun articol încă.' : `${lines.length} articole • ${money(total)} cu TVA`}</Small>
+            <Text style={TS.titleMd}>Finalizare lucrare</Text>
+            <Small style={{ marginTop: 4, marginBottom: 12 }}>
+              Te ghidăm în 3 pași: poza de început, ce ai făcut (scris sau dictat) și poza finală. La final AI-ul face devizul.
+            </Small>
+            <Small style={{ marginBottom: 12 }}>
+              Poze: {photos.filter((p) => p.tip === 'inainte').length} înainte, {photos.filter((p) => p.tip === 'dupa').length} după
+              {lines.length ? ` • deviz: ${lines.length} articole, ${money(total)} cu TVA` : ''}
+            </Small>
+            <Btn title="Începe finalizarea" kind="accent" icon="list-outline" onPress={() => setWizard(true)} style={{ marginBottom: 0 }} />
           </Card>
-          <Btn title="Dictează și verifică devizul" icon="mic-outline" onPress={() => nav.go('deviz', { id })} />
 
-          {sectiune('4', 'Poze după')}
-          {miniaturi('dupa')}
-          <Btn title="Fă o poză după" kind="ghost" icon="camera-outline" onPress={() => poza('dupa')} />
+          {lines.length > 0 && (
+            <>
+              <Btn title="Verifică devizul" kind="ghost" icon="document-text-outline" onPress={() => nav.go('deviz', { id })} />
+              {sectiune('1', 'Observații')}
+              <Area value={obs} onChangeText={setObs} onBlur={salveazaObs} placeholder="Notițe pentru patron (opțional)" />
+              {sectiune('2', 'Semnătura clientului')}
+              <Btn title="Semnătura clientului" onPress={async () => { await salveazaObs(); nav.go('semnatura', { id }); }} />
+            </>
+          )}
 
-          {sectiune('5', 'Observații')}
-          <Area value={obs} onChangeText={setObs} onBlur={salveazaObs} placeholder="Notițe pentru patron (opțional)" />
-
-          {sectiune('6', 'Semnătura clientului')}
-          {restPasi > 0 && <Small style={{ marginBottom: 8, color: C.warn }}>Mai ai {restPasi} pași nebifați. Bifează-i ca să poți cere semnătura.</Small>}
-          <Btn title="Semnătura clientului" onPress={async () => { await salveazaObs(); nav.go('semnatura', { id }); }} disabled={restPasi > 0} />
+          {wizard && (
+            <Wizard
+              photos={photos}
+              poza={poza}
+              textInitial={job.dictare_text || ''}
+              online={!!syncState.online}
+              onSave={salveazaText}
+              onFinish={finalizeaza}
+              onClose={() => setWizard(false)}
+            />
+          )}
         </>
       )}
 
