@@ -46,6 +46,31 @@ async function me() {
 }
 
 // ---------------------------------------------------------------- PULL
+let pulling = false;
+// Împrumută pull() fără să ruleze de două ori în paralel
+async function pullOnce() {
+  if (pulling) return;
+  pulling = true;
+  try {
+    await pull();
+  } finally {
+    pulling = false;
+  }
+}
+
+// Reîmprospătare rapidă a lucrărilor, independentă de trimiterea pozelor (care poate dura)
+export async function refreshJobs() {
+  if (!state.online || pulling) return;
+  try {
+    await pullOnce();
+    state.lastSync = new Date().toISOString();
+  } catch (e) {
+    state.lastError = String(e?.message || e);
+  }
+  emit();
+  notifyDataChanged();
+}
+
 export async function pull() {
   const u = await me();
   if (!u) return;
@@ -227,6 +252,12 @@ async function runAiQueue() {
       state.lastError = 'AI: ' + String(e?.message || e);
       continue; // reîncercăm la următoarea sincronizare
     }
+    if (data && data.irelevant) {
+      // textul nu are legătură cu serviciile firmei: nu schimbăm devizul, nu mai reîncercăm
+      state.lastError = 'AI: ' + (data.mesaj || 'text fără legătură cu serviciile firmei');
+      await run('UPDATE jobs SET ai_pending = 0 WHERE id = ?', [j.id]);
+      continue;
+    }
     const items = await all('SELECT * FROM price_items');
     const existente = await all('SELECT * FROM job_lines WHERE job_id = ?', [j.id]);
     // păstrăm liniile manuale și pe cele confirmate de tehnician; înlocuim doar ghicitul local („incert”)
@@ -347,14 +378,17 @@ export async function mesajEroareAi(err) {
 }
 
 // ---------------------------------------------------------------- ORCHESTRARE
+let syncStart = 0;
 export async function syncAll() {
-  if (state.syncing || !state.online) return;
+  if (!state.online) return;
+  if (state.syncing && Date.now() - syncStart < 90000) return; // o sincronizare blocată nu mai oprește totul
   state.syncing = true;
+  syncStart = Date.now();
   state.lastError = null;
   emit();
   try {
-    await push();
-    await pull();
+    try { await push(); } catch (e) { state.lastError = String(e?.message || e); }
+    await pullOnce();
     state.lastSync = new Date().toISOString();
   } catch (e) {
     state.lastError = String(e?.message || e);
@@ -390,6 +424,13 @@ export function startAutoSync() {
     if (online && wasOffline) syncAll();
   });
   const timer = setInterval(syncAll, 30000);
+  // lucrările noi apar fără să tragi de ecran: verificare la 10 secunde, cât timp aplicația e deschisă
+  const fast = setInterval(() => { if (AppState.currentState === 'active') refreshJobs(); }, 10000);
+  // și imediat ce patronul atribuie sau schimbă o lucrare (dacă realtime e activ pe server)
+  let canal = null;
+  try {
+    canal = supabase.channel('lucrari-mele').on('postgres_changes', { event: '*', schema: 'public', table: 'jobs' }, () => refreshJobs()).subscribe();
+  } catch (e) { canal = null; }
   const appSub = AppState.addEventListener('change', (st) => {
     if (st === 'active') syncAll();
   });
@@ -397,6 +438,8 @@ export function startAutoSync() {
   return () => {
     unsubNet();
     clearInterval(timer);
+    clearInterval(fast);
+    if (canal) supabase.removeChannel(canal);
     appSub.remove();
   };
 }

@@ -18,7 +18,7 @@ try {
 }
 const useSREvent = SR ? SR.useSpeechRecognitionEvent : () => {};
 
-export default function Deviz({ id, nav, auto }) {
+export default function Deviz({ id, nav, auto, embedded, onNext, onEditText }) {
   const [text, setText] = useState('');
   const [lines, setLines] = useState([]);
   const [items, setItems] = useState([]);
@@ -50,7 +50,7 @@ export default function Deviz({ id, nav, auto }) {
       // textul acesta a fost deja procesat de AI (devizul există și nu așteaptă AI-ul)
       if (!j?.ai_pending && l0.length > 0) aiText.current = t0.trim();
       // venit din wizard: generăm devizul cu AI imediat
-      if (auto && t0.trim().length >= 3 && l0.length === 0) setAutoGo(true);
+      if (auto && t0.trim().length >= 3) setAutoGo(true);
     })();
   }, [id]);
 
@@ -107,6 +107,13 @@ export default function Deviz({ id, nav, auto }) {
         const { data, error } = await supabase.functions.invoke('dictare', { body: { text } });
         if (error) throw new Error(await mesajEroareAi(error));
         if (data && data.eroare) throw new Error(data.eroare);
+        if (data && data.irelevant) {
+          // textul nu are legătură cu serviciile firmei: nu schimbăm devizul
+          setErr(data.mesaj || 'Asta nu intră în serviciile firmei. Descrie ce ai lucrat.');
+          aiText.current = text.trim();
+          setLoading(false);
+          return;
+        }
         propuse = (data.linii || [])
           .map((l) => {
             const it = items.find((i) => i.id === l.price_item_id);
@@ -123,6 +130,11 @@ export default function Deviz({ id, nav, auto }) {
       setInfo('Fără semnal: am potrivit local ce am putut. Textul rămâne salvat, iar când ai internet AI-ul completează devizul automat. Verifică liniile.');
     }
     if (!propuse) propuse = potriveste(text, items);
+    if (propuse.length === 0) {
+      setErr('Nu am găsit nimic din lista de prețuri în ce ai scris. Descrie piesele, manopera sau deplasarea făcută.');
+      setLoading(false);
+      return;
+    }
     setLines((prev) => [...prev.filter((l) => l.sursa === 'manual'), ...propuse.map((p) => ({ id: uuid(), ...p }))]);
     setLoading(false);
   }
@@ -178,7 +190,15 @@ export default function Deviz({ id, nav, auto }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-      <BackLink title="Înapoi la lucrare" onPress={salveazaSiInapoi} />
+      {!embedded && <BackLink title="Înapoi la lucrare" onPress={salveazaSiInapoi} />}
+      {embedded ? (
+        <>
+          <H>Devizul tău</H>
+          {loading ? <Small style={{ marginBottom: 10 }}>AI-ul face devizul…</Small> : null}
+          {text.trim() ? <Small style={{ marginBottom: 10 }} numberOfLines={3}>„{text.trim()}”</Small> : null}
+        </>
+      ) : (
+        <>
       <H>Ce ai lucrat?</H>
       <Area
         value={text} onChangeText={setText} minHeight={110} placeholder='Ex.: am schimbat pompa de circulație și am lucrat două ore'
@@ -190,6 +210,8 @@ export default function Deviz({ id, nav, auto }) {
         <Small style={{ flex: 1, marginLeft: 8 }}>Dictare pe telefon, fără internet (necesită pachetul de limbă română descărcat)</Small>
       </View>
       <Btn title="Generează devizul" onPress={genereaza} loading={loading} disabled={text.trim().length < 3} />
+        </>
+      )}
       {err ? <Text style={[TS.small, { fontSize: 14, color: C.danger, marginBottom: 10 }]}>{err}</Text> : null}
       {info ? <Text style={[TS.small, { fontSize: 14, color: C.ok, marginBottom: 10 }]}>{info}</Text> : null}
 
@@ -223,7 +245,14 @@ export default function Deviz({ id, nav, auto }) {
         <Text style={TS.label}>Total cu TVA</Text>
         <Text style={TS.titleLg}>{money(linesTotal(lines))}</Text>
       </View>
-      <Btn title="Salvează devizul" onPress={salveazaSiInapoi} />
+      {embedded ? (
+        <>
+          <Btn title="Continuă la semnătură" icon="arrow-forward" onPress={async () => { await salveaza(); onNext(); }} disabled={lines.filter((l) => Number(l.cantitate) > 0).length === 0} />
+          <Btn title="Modifică ce ai făcut" kind="ghost" icon="create-outline" onPress={async () => { await salveaza(); onEditText(); }} />
+        </>
+      ) : (
+        <Btn title="Salvează devizul" onPress={salveazaSiInapoi} />
+      )}
 
       <Modal visible={picker} animationType="slide" onRequestClose={() => setPicker(false)}>
         <View style={{ flex: 1, padding: 16, paddingTop: 48, backgroundColor: C.bg }}>

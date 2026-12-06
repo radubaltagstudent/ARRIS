@@ -13,3 +13,8 @@ Test: web → Echipă → Angajat nou → completezi → apare mesajul cu emailu
 # Ce s-a schimbat
 - Web: pagini noi **Clienți** (ultima revizie, semnal după 12 luni; schimbi `REVIZIE_LUNI` în `web/src/util.js`) și **Echipă**.
 - Mobil: checklistul a fost înlocuit cu un wizard în 3 pași (poză înainte, ce ai făcut, poză după) care la Finalizare generează devizul cu AI. Trebuie APK nou.
+
+# Actualizare 2 (pentru P2)
+1. **Redeploy `dictare`**: Edge Functions → dictare → Edit → lipești tot din `supabase/functions/dictare/index.ts` → Deploy. Acum AI-ul răspunde cu mesaj când textul nu are legătură cu serviciile firmei (ex. „am plimbat câinele”).
+2. **Realtime pe jobs** (opțional, pentru apariția instantanee a lucrărilor în telefon): Database → Replication → activează tabelul `jobs`. Fără el, telefonul verifică oricum la 10 secunde.
+3. Mobil: APK nou (wizard în 5 pași: poză înainte, ce ai făcut, poză după, deviz, semnătură).

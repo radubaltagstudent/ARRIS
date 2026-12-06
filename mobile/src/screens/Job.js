@@ -178,12 +178,6 @@ export default function Job({ id, nav }) {
     await localChanged();
   }
 
-  async function finalizeaza(t) {
-    await salveazaText(t);
-    setWizard(false);
-    nav.go('deviz', { id, auto: true });
-  }
-
   async function salveazaObs() {
     if ((job.observatii || '') === obs) return;
     await run('UPDATE jobs SET observatii = ?, dirty = 1 WHERE id = ?', [obs, id]);
@@ -246,33 +240,27 @@ export default function Job({ id, nav }) {
           <Card>
             <Text style={TS.titleMd}>Finalizare lucrare</Text>
             <Small style={{ marginTop: 4, marginBottom: 12 }}>
-              Te ghidăm în 3 pași: poza de început, ce ai făcut (scris sau dictat) și poza finală. La final AI-ul face devizul.
+              5 pași simpli: poza de început, ce ai făcut, poza finală, devizul făcut de AI și semnătura clientului.
             </Small>
             <Small style={{ marginBottom: 12 }}>
               Poze: {photos.filter((p) => p.tip === 'inainte').length} înainte, {photos.filter((p) => p.tip === 'dupa').length} după
               {lines.length ? ` • deviz: ${lines.length} articole, ${money(total)} cu TVA` : ''}
             </Small>
-            <Btn title="Începe finalizarea" kind="accent" icon="list-outline" onPress={() => setWizard(true)} style={{ marginBottom: 0 }} />
+            <Btn title={photos.length || job.dictare_text ? 'Continuă finalizarea' : 'Începe finalizarea'} kind="accent" icon="list-outline" onPress={() => setWizard(true)} style={{ marginBottom: 0 }} />
           </Card>
 
-          {lines.length > 0 && (
-            <>
-              <Btn title="Verifică devizul" kind="ghost" icon="document-text-outline" onPress={() => nav.go('deviz', { id })} />
-              {sectiune('1', 'Observații')}
-              <Area value={obs} onChangeText={setObs} onBlur={salveazaObs} placeholder="Notițe pentru patron (opțional)" />
-              {sectiune('2', 'Semnătura clientului')}
-              <Btn title="Semnătura clientului" onPress={async () => { await salveazaObs(); nav.go('semnatura', { id }); }} />
-            </>
-          )}
+          {sectiune('1', 'Observații')}
+          <Area value={obs} onChangeText={setObs} onBlur={salveazaObs} placeholder="Notițe pentru patron (opțional)" />
 
           {wizard && (
             <Wizard
+              id={id}
+              nav={nav}
               photos={photos}
               poza={poza}
               textInitial={job.dictare_text || ''}
               online={!!syncState.online}
               onSave={salveazaText}
-              onFinish={finalizeaza}
               onClose={() => setWizard(false)}
             />
           )}

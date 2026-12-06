@@ -16,7 +16,7 @@ const toPath = (strokes) =>
     .map((s) => (s.length === 1 ? `M${s[0][0]} ${s[0][1]} L${s[0][0] + 0.1} ${s[0][1]}` : 'M' + s.map((p) => p.join(' ')).join(' L')))
     .join(' ');
 
-export default function Semnatura({ id, nav }) {
+export default function Semnatura({ id, nav, embedded, onDone }) {
   const strokes = useRef([]);
   const [, setTick] = useState(0);
   const [scroll, setScroll] = useState(true);
@@ -59,7 +59,7 @@ export default function Semnatura({ id, nav }) {
       await run("UPDATE jobs SET status = 'semnata', finished_at = ?, dirty = 1 WHERE id = ?", [acum, id]);
       try { await stopTracking(id); } catch (e) { /* oprirea locației nu blochează semnarea */ }
       await localChanged();
-      nav.back();
+      if (embedded) onDone(); else nav.back();
     } finally {
       setSaving(false);
     }
@@ -67,7 +67,7 @@ export default function Semnatura({ id, nav }) {
 
   return (
     <ScrollView scrollEnabled={scroll} contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
-      <BackLink title="Înapoi" onPress={nav.back} />
+      {!embedded && <BackLink title="Înapoi" onPress={nav.back} />}
       <H>Semnătura clientului</H>
       <P style={{ marginBottom: 14, color: C.muted }}>{TEXTE.semnatura}</P>
       <View {...pan.panHandlers} style={{ width: W, height: HGT, backgroundColor: '#FAFAFA', borderWidth: 2, borderColor: C.accent, borderRadius: R.xl, marginBottom: 12, overflow: 'hidden' }}>

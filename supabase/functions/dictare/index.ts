@@ -31,7 +31,9 @@ Reguli:
 - Dacă spune doar „manoperă” fără ore, folosește articolul de manoperă pe oră cu cantitatea 1 și incert true.
 - Dacă nu ești sigur că un articol corespunde (ex.: mărime lipsă sau ambiguă), pune incert true.
 - Nu adăuga articole care nu sunt menționate.
-Răspunde DOAR cu JSON de forma {"linii":[{"price_item_id":"...","cantitate":1,"incert":false}]}. Fără alt text.`;
+- Acceptă doar lucrări de instalator care se regăsesc în lista de articole. Dacă textul nu are legătură cu munca unui instalator (ex.: „am plimbat câinele clientului”, „am schimbat casa”, glume, întrebări, orice altceva) sau nu se potrivește cu niciun articol din listă, răspunde {"relevant":false,"mesaj":"..."}, cu o frază scurtă în română care spune politicos că asta nu intră în serviciile firmei și cere să descrie lucrarea făcută (piese, manoperă, deplasare).
+Răspunde DOAR cu JSON de forma {"relevant":true,"linii":[{"price_item_id":"...","cantitate":1,"incert":false}]} sau cu {"relevant":false,"mesaj":"..."}. Fără alt text.`;
+const MESAJ_IRELEVANT = 'Asta nu intră în serviciile firmei. Descrie ce ai lucrat: piese montate sau schimbate, manoperă, deplasare.';
 
 async function cheamaGemini(model: string, key: string, lista: string, text: string) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
     const key = Deno.env.get('GEMINI_API_KEY');
     if (!key) return json({ eroare: 'GEMINI_API_KEY lipsește din Secrets' }, 500);
 
-    let rezultat: { linii?: { price_item_id: string; cantitate: number; incert?: boolean }[] } | null = null;
+    let rezultat: { relevant?: boolean; mesaj?: string; linii?: { price_item_id: string; cantitate: number; incert?: boolean }[] } | null = null;
     let model = '';
     let ultimaEroare = '';
     for (const m of MODELE) {
@@ -98,6 +100,8 @@ Deno.serve(async (req) => {
     }
     if (!rezultat) return json({ eroare: 'AI indisponibil acum: ' + ultimaEroare }, 503);
 
+    if (rezultat.relevant === false) return json({ linii: [], irelevant: true, mesaj: rezultat.mesaj || MESAJ_IRELEVANT, model });
+
     const linii = (rezultat.linii ?? [])
       .filter((l) => valide.has(l.price_item_id))
       .map((l) => ({
@@ -105,6 +109,7 @@ Deno.serve(async (req) => {
         cantitate: Number(l.cantitate) > 0 ? Number(l.cantitate) : 1,
         incert: !!l.incert,
       }));
+    if (linii.length === 0) return json({ linii: [], irelevant: true, mesaj: MESAJ_IRELEVANT, model });
     return json({ linii, model });
   } catch (e) {
     return json({ eroare: 'Nu am putut genera devizul: ' + (e as Error).message }, 500);

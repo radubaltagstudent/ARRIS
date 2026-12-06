@@ -3,6 +3,8 @@ import { View, Text, Modal, ScrollView, Image, TouchableOpacity, Alert, Keyboard
 import { Ionicons } from '@expo/vector-icons';
 import { Btn, Small, P, Area, Notice, TS } from '../ui';
 import { C, R } from '../theme';
+import Deviz from './Deviz';
+import Semnatura from './Semnatura';
 
 // Dictarea vocală: modul nativ (merge în APK, nu în Expo Go)
 let SR = null;
@@ -13,11 +15,14 @@ try {
 }
 const useSREvent = SR ? SR.useSpeechRecognitionEvent : () => {};
 
-const PASI = ['Poză înainte', 'Ce ai făcut', 'Poză după'];
+const PASI = ['Înainte', 'Ce ai făcut', 'După', 'Deviz', 'Semnătură'];
 
 // Wizard pop-up în 3 pași: poză înainte → ce ai făcut (scris / dictat) → poză după → deviz generat cu AI
-export default function Wizard({ photos, poza, textInitial, online, onSave, onFinish, onClose }) {
-  const [pas, setPas] = useState(0);
+export default function Wizard({ id, nav, photos, poza, textInitial, online, onSave, onClose }) {
+  // reia de unde a rămas: fără poză înainte → 1, fără text → 2, fără poză după → 3, altfel devizul
+  const start = !photos.some((p) => p.tip === 'inainte') ? 0 : (textInitial || '').trim().length < 3 ? 1 : !photos.some((p) => p.tip === 'dupa') ? 2 : 3;
+  const [pas, setPas] = useState(start);
+  const genText = useRef(null); // textul pentru care s-a generat ultima dată devizul
   const [text, setText] = useState(textInitial || '');
   const [listening, setListening] = useState(false);
   const [err, setErr] = useState('');
@@ -75,17 +80,13 @@ export default function Wizard({ photos, poza, textInitial, online, onSave, onFi
       if (!textOk) { setErr('Scrie sau dictează ce ai făcut (minim câteva cuvinte).'); return; }
       await onSave(text);
     }
-    setErr('');
-    setPas(pas + 1);
-  }
-  async function finalizeaza() {
-    if (dupa.length === 0) {
+    if (pas === 2 && dupa.length === 0) {
       Alert.alert('Nicio poză după', 'Fă măcar o poză cu rezultatul final.');
       return;
     }
-    await onFinish(text);
+    setErr('');
+    setPas(pas + 1);
   }
-
   const poze = (lista, tip) => (
     <View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
@@ -102,7 +103,14 @@ export default function Wizard({ photos, poza, textInitial, online, onSave, onFi
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ paddingTop: 44, paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: C.line }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <Text style={TS.titleMd}>Finalizare lucrare</Text>
+            {pas >= 3 ? (
+              <TouchableOpacity onPress={() => setPas(pas - 1)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Ionicons name="chevron-back" size={22} color={C.accent} />
+                <Text style={[TS.titleMd, { color: C.accent }]}>Înapoi</Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={TS.titleMd}>Finalizare lucrare</Text>
+            )}
             <TouchableOpacity onPress={async () => { if (listening) opreste(); await onSave(text); onClose(); }} accessibilityLabel="Închide" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={26} color={C.muted} />
             </TouchableOpacity>
@@ -113,7 +121,7 @@ export default function Wizard({ photos, poza, textInitial, online, onSave, onFi
               const activ = i === pas;
               return (
                 <React.Fragment key={nume}>
-                  <View style={{ alignItems: 'center', width: 78 }}>
+                  <View style={{ alignItems: 'center', width: 58 }}>
                     <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: gata ? C.ok : activ ? C.accent : 'transparent', borderWidth: gata || activ ? 0 : 2, borderColor: C.muted }}>
                       {gata ? <Ionicons name="checkmark" size={18} color={C.onSignal} /> : <Text style={{ color: activ ? '#FFFFFF' : C.muted, fontWeight: '700' }}>{i + 1}</Text>}
                     </View>
@@ -126,6 +134,21 @@ export default function Wizard({ photos, poza, textInitial, online, onSave, onFi
           </View>
         </View>
 
+        {pas >= 3 ? (
+          <View style={{ flex: 1 }}>
+            {pas === 3 ? (
+              <Deviz
+                key={'deviz-' + (genText.current === text.trim() ? 'x' : text.trim())}
+                id={id} nav={nav} embedded
+                auto={genText.current !== text.trim()}
+                onNext={() => { genText.current = text.trim(); setPas(4); }}
+                onEditText={() => { genText.current = text.trim(); setPas(1); }}
+              />
+            ) : (
+              <Semnatura id={id} nav={nav} embedded onDone={onClose} />
+            )}
+          </View>
+        ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
           {pas === 0 && (
             <>
@@ -147,25 +170,23 @@ export default function Wizard({ photos, poza, textInitial, online, onSave, onFi
           {pas === 2 && (
             <>
               <Text style={[TS.titleMd, { marginBottom: 6 }]}>Poză finală</Text>
-              <Small style={{ marginBottom: 14 }}>Fotografiază rezultatul. Apoi apasă Finalizează și AI-ul generează devizul.</Small>
+              <Small style={{ marginBottom: 14 }}>Fotografiază rezultatul. La pasul următor AI-ul face devizul.</Small>
               {poze(dupa, 'dupa')}
-              <P style={{ marginTop: 8, color: C.muted }} numberOfLines={3}>„{text.trim()}”</P>
             </>
           )}
         </ScrollView>
+        )}
 
+        {pas < 3 && (
         <View style={{ flexDirection: 'row', padding: 16, borderTopWidth: 1, borderTopColor: C.line }}>
           <View style={{ flex: 1, marginRight: 8 }}>
             <Btn title={pas === 0 ? 'Închide' : 'Înapoi'} kind="ghost" onPress={inapoi} style={{ marginBottom: 0 }} />
           </View>
           <View style={{ flex: 2 }}>
-            {pas < 2 ? (
-              <Btn title="Continuă" onPress={inainteaza} style={{ marginBottom: 0 }} />
-            ) : (
-              <Btn title="Finalizează" kind="accent" icon="sparkles-outline" onPress={finalizeaza} style={{ marginBottom: 0 }} />
-            )}
+            <Btn title="Continuă" onPress={inainteaza} style={{ marginBottom: 0 }} />
           </View>
         </View>
+        )}
       </KeyboardAvoidingView>
     </Modal>
   );
